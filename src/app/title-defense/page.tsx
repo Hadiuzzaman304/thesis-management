@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { ref, onValue, push, set, get } from "firebase/database";
+import { ref, push, set, get } from "firebase/database";
 import { auth, db } from "@/lib/firebase";
 
 /* ─── Types ─────────────────────────────────────────────── */
@@ -79,20 +79,20 @@ const previousDefenses = [
 export default function TitleDefensePage() {
   const router = useRouter();
 
-  const [user, setUser]           = useState<UserProfile | null>(null);
-  const [loading, setLoading]     = useState(true);
+  const [user, setUser]             = useState<UserProfile | null>(null);
+  const [loading, setLoading]       = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [existing, setExisting]   = useState<DefenseRegistration | null>(null);
-  const [step, setStep]           = useState(1);
-  const [toast, setToast]         = useState<{ msg:string; ok:boolean } | null>(null);
+  const [existing, setExisting]     = useState<DefenseRegistration | null>(null);
+  const [step, setStep]             = useState(1);
+  const [toast, setToast]           = useState<{ msg:string; ok:boolean } | null>(null);
 
   const [form, setForm] = useState({
-    title:      "",
-    coStudent:  "",
-    date:       "",
-    slot:       "",
-    abstract:   "",
-    keywords:   "",
+    title:     "",
+    coStudent: "",
+    date:      "",
+    slot:      "",
+    abstract:  "",
+    keywords:  "",
   });
 
   const showToast = (msg: string, ok = true) => {
@@ -103,25 +103,42 @@ export default function TitleDefensePage() {
   /* ── Auth guard + load user + check existing registration ── */
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) { router.replace("/"); return; }
-
-      const snap = await get(ref(db, `users/${firebaseUser.uid}`));
-      if (!snap.exists() || snap.val().role !== "student") {
-        router.replace("/"); return;
+      if (!firebaseUser) {
+        router.replace("/");
+        return;
       }
-      const profile = { uid: firebaseUser.uid, ...snap.val() } as UserProfile;
-      setUser(profile);
 
-      // Check if this student already registered
-      onValue(ref(db, "titleDefense"), (defSnap) => {
-        if (defSnap.exists()) {
-          const all = Object.entries(defSnap.val()).map(([id, v]: any) => ({ id, ...v })) as DefenseRegistration[];
-          const mine = all.find(d => d.uid === firebaseUser.uid);
-          if (mine) { setExisting(mine); setStep(3); }
+      try {
+        // Load user profile
+        const snap = await get(ref(db, `users/${firebaseUser.uid}`));
+        if (!snap.exists() || snap.val().role !== "student") {
+          router.replace("/");
+          return;
         }
+
+        const profile = { uid: firebaseUser.uid, ...snap.val() } as UserProfile;
+        setUser(profile);
+
+        // Check if student already has a registration (one-time fetch, no listener)
+        const defSnap = await get(ref(db, "titleDefense"));
+        if (defSnap.exists()) {
+          const all = Object.entries(defSnap.val()).map(
+            ([id, v]: any) => ({ id, ...v })
+          ) as DefenseRegistration[];
+          const mine = all.find((d) => d.uid === firebaseUser.uid);
+          if (mine) {
+            setExisting(mine);
+            setStep(3);
+          }
+        }
+      } catch (err) {
+        console.error("TitleDefensePage init error:", err);
+      } finally {
+        // Always unblock the loading screen
         setLoading(false);
-      });
+      }
     });
+
     return () => unsub();
   }, [router]);
 
@@ -500,11 +517,11 @@ export default function TitleDefensePage() {
           <div style={glass}>
             <div style={{ fontSize:13, fontWeight:600, color:"#fff", marginBottom:12 }}>Requirements</div>
             {[
-              { text:"Supervisor must be assigned",         met: hasSupervisor },
-              { text:"CGPA ≥ 2.5 required",                met: true           },
-              { text:"Complete profile before registering", met: true           },
-              { text:"Thesis title must be approved",       met: !!form.title   },
-              { text:"Submit at least 3 days before defense",met: false         },
+              { text:"Supervisor must be assigned",          met: hasSupervisor },
+              { text:"CGPA ≥ 2.5 required",                 met: true           },
+              { text:"Complete profile before registering",  met: true           },
+              { text:"Thesis title must be approved",        met: !!form.title   },
+              { text:"Submit at least 3 days before defense",met: false          },
             ].map((r, i) => (
               <div key={i} style={{ display:"flex", gap:8, alignItems:"flex-start", padding:"6px 0", borderBottom: i < 4 ? "1px solid rgba(255,255,255,0.06)" : "none" }}>
                 <span style={{ color: r.met ? "#5dca6a" : "rgba(255,255,255,0.2)", fontSize:11, marginTop:1, flexShrink:0 }}>{r.met ? "✓" : "○"}</span>
